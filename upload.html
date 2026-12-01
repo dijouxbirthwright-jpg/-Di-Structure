@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Di-Structure - upload and design</title>
+<style>
+:root{--bg:#11151d;--p:#171c27;--p2:#1e2432;--fg:#e6e9f0;--f2:#8f99ad;--ac:#19b8a6;--ok:#2fbf71;--bad:#ff5d5d;--warn:#f0b429;--ln:#2b3345}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,Segoe UI,sans-serif}
+header{padding:26px 32px;border-bottom:1px solid var(--ln)}h1{margin:0;font-size:24px}header span{color:var(--f2)}
+main{max-width:980px;margin:0 auto;padding:24px 32px 60px;display:grid;gap:18px}
+.card{background:var(--p);border:1px solid var(--ln);border-radius:10px;padding:18px}
+h2{margin:0 0 10px;font-size:12px;letter-spacing:.08em;color:var(--ac);text-transform:uppercase}
+textarea{width:100%;min-height:76px;background:var(--p2);color:var(--fg);border:1px solid var(--ln);border-radius:8px;padding:10px;font:inherit}
+button{background:var(--ac);color:#04201c;border:0;border-radius:8px;padding:9px 16px;font:600 14px inherit;cursor:pointer}
+button.alt{background:var(--p2);color:var(--fg);border:1px solid var(--ln)}
+#drop{border:2px dashed var(--ln);border-radius:10px;padding:34px;text-align:center;color:var(--f2)}
+#drop.on{border-color:var(--ac);color:var(--fg)}small{color:var(--f2)}
+.kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.kpi div{background:var(--p2);border-radius:8px;padding:10px 14px}
+.kpi b{display:block;font-size:22px}.kpi small{font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 8px;border-bottom:1px solid var(--ln);text-align:left}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}#msg{white-space:pre-wrap}
+</style></head><body>
+<header><h1>Di-Structure <span>&nbsp;upload, design, report</span></h1></header>
+<main>
+<div class="card"><h2>Dream it up</h2>
+<textarea id="idea" placeholder="e.g. 3 storey office 24 x 15 m, 6 m bays, coastal, BS 8110"></textarea>
+<p><button onclick="idea()">Build and design</button></p></div>
+<div class="card"><h2>Upload a model</h2>
+<div id="drop">Drop an <b>.ifc</b> (from Revit / ArchiCAD) or an RC Studio <b>.rcs</b> file here, or <u style="cursor:pointer" onclick="f.click()">browse</u>
+<br><small>Revit: File &gt; Export &gt; IFC. DWG / RVT cannot be read directly - export IFC first. Files stay in memory and are not stored.</small></div>
+<input id="f" type="file" accept=".ifc,.rcs,.json" hidden></div>
+<div class="card" id="res" hidden><h2>Result</h2><p id="msg"></p>
+<div class="kpi"><div><small>Members</small><b id="k1"></b></div><div><small>Passing</small><b id="k2" class="ok"></b></div><div><small>Failing</small><b id="k3"></b></div><div><small>Peak utilisation</small><b id="k4"></b></div></div>
+<p><button onclick="report()">Download calculation report (PDF)</button> <button class="alt" onclick="proj()">Download project (.rcs) for RC Studio</button></p>
+<table><thead><tr><th>Member</th><th>Kind</th><th>Utilisation</th></tr></thead><tbody id="rows"></tbody></table>
+<p><small>Preliminary results for checking. Verify against the adopted code and have a licensed engineer review before issue.</small></p></div>
+</main>
+<script>
+const $=i=>document.getElementById(i);let last=null,f=$('f'),d=$('drop');
+function show(o){last=o;$('res').hidden=false;$('msg').textContent=o.message||'';const m=o.members||[],b=m.filter(x=>!x.ok).length;
+$('k1').textContent=m.length;$('k2').textContent=m.length-b;$('k3').textContent=b;$('k3').className=b?'bad':'ok';$('k4').textContent=m.length?m[0].util.toFixed(2):'-';
+$('rows').innerHTML=m.slice(0,40).map(x=>`<tr><td>${x.label}</td><td>${x.kind||''}</td><td class="${x.ok?'ok':'bad'}">${x.util}</td></tr>`).join('');$('res').scrollIntoView({behavior:'smooth'})}
+async function go(url,opt){$('res').hidden=false;$('msg').textContent='Working ... (a free service may take a minute to wake)';
+try{const r=await fetch(url,opt),j=await r.json();if(!r.ok)throw new Error(j.error||r.status);show(j)}catch(e){$('msg').textContent='Failed: '+e.message}}
+function idea(){go('/rc/idea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('idea').value})})}
+function up(file){go('/rc/import?name='+encodeURIComponent(file.name),{method:'POST',body:file})}
+f.onchange=()=>f.files[0]&&up(f.files[0]);
+d.ondragover=e=>{e.preventDefault();d.classList.add('on')};d.ondragleave=()=>d.classList.remove('on');
+d.ondrop=e=>{e.preventDefault();d.classList.remove('on');e.dataTransfer.files[0]&&up(e.dataTransfer.files[0])};
+function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+async function report(){if(!last)return;const r=await fetch('/rc/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(last.project)});
+if(!r.ok){$('msg').textContent='Report failed';return}save(await r.blob(),'calculation_report.pdf')}
+function proj(){if(last)save(new Blob([JSON.stringify(last.project)],{type:'application/json'}),'model.rcs')}
+</script></body></html>
